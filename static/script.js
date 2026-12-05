@@ -660,15 +660,47 @@
         }
     });
 
+    function renderHistorySections(history) {
+        const resultList = document.getElementById("history-list");
+        const dashList = document.getElementById("dashboard-history-list");
+
+        resultList.innerHTML = "";
+        dashList.innerHTML = "";
+
+        history.forEach((item) => {
+            const tier = item.percentage >= 80 ? "high" : item.percentage >= 50 ? "mid" : "low";
+
+            const resRow = document.createElement("div");
+            resRow.className = "history-row";
+            resRow.innerHTML = `
+                <span class="history-doc">${item.doc_name}</span>
+                <span class="history-badge">Answered: ${item.answered}/${item.total} • Right: ${item.correct} (${item.percentage}%)</span>
+            `;
+            resultList.appendChild(resRow);
+
+            const dashRow = document.createElement("div");
+            dashRow.className = "dash-history-row";
+            dashRow.innerHTML = `
+                <div class="dash-doc-info">
+                    <span class="dash-doc-name">${item.doc_name}</span>
+                    <span class="dash-doc-stats">Answered: <strong>${item.answered}/${item.total}</strong> • Right: <strong>${item.correct}</strong></span>
+                </div>
+                <span class="dash-percent-badge ${tier}">${item.percentage}%</span>
+            `;
+            dashList.appendChild(dashRow);
+        });
+    }
+
     function showFinalResults() {
         quizStage.classList.add("hidden");
         resultStage.classList.remove("hidden");
 
         const total = quizState.questions.length;
+        const answeredCount = quizState.outcomes.filter((v) => v !== null).length;
         const percentage = Math.round((quizState.score / total) * 100);
 
         document.getElementById("final-percent").textContent = `${percentage}%`;
-        document.getElementById("final-fraction").textContent = `${quizState.score} / ${total} Correct`;
+        document.getElementById("final-fraction").textContent = `${quizState.score} / ${total} Right`;
 
         const ringFill = document.getElementById("score-ring-fill");
         const circumference = 364.4;
@@ -697,34 +729,28 @@
             ringFill.style.strokeDashoffset = offset;
         });
 
-        const list = document.getElementById("history-list");
-        list.innerHTML = '<div class="history-row"><span class="history-doc">Saving score...</span></div>';
+        const resultList = document.getElementById("history-list");
+        resultList.innerHTML = '<div class="history-row"><span class="history-doc">Saving score...</span></div>';
 
         fetch("/save_attempt", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 doc_name: quizState.docName,
-                score: quizState.score,
+                answered: answeredCount,
+                correct: quizState.score,
                 total: total,
                 percentage: percentage
             })
         })
             .then((res) => res.json())
             .then((data) => {
-                list.innerHTML = "";
-                (data.history || []).forEach((item) => {
-                    const row = document.createElement("div");
-                    row.className = "history-row";
-                    row.innerHTML = `
-                        <span class="history-doc">${item.doc_name}</span>
-                        <span class="history-badge">${item.score}/${item.total} (${item.percentage}%)</span>
-                    `;
-                    list.appendChild(row);
-                });
+                if (data.history) {
+                    renderHistorySections(data.history);
+                }
             })
             .catch(() => {
-                list.innerHTML = "";
+                resultList.innerHTML = "";
             });
     }
 

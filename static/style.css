@@ -325,6 +325,109 @@ body {
     color: #cbd5e1;
 }
 
+/* Dashboard History Card */
+.history-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 1rem;
+}
+
+.history-card-header .section-heading {
+    margin-bottom: 0;
+    color: #f8fafc;
+}
+
+.history-sub {
+    font-size: 0.78rem;
+    color: #64748b;
+}
+
+.dashboard-history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+.dash-history-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 15px;
+    background: rgba(8, 13, 25, 0.8);
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    border-radius: 12px;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.dash-history-row:hover {
+    border-color: #38bdf8;
+    transform: translateX(4px);
+}
+
+.dash-doc-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.dash-doc-name {
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: #f1f5f9;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-doc-stats {
+    font-size: 0.82rem;
+    color: #94a3b8;
+}
+
+.dash-doc-stats strong {
+    color: #38bdf8;
+}
+
+.dash-percent-badge {
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-weight: 800;
+    font-size: 0.88rem;
+    flex-shrink: 0;
+}
+
+.dash-percent-badge.high {
+    background: rgba(16, 185, 129, 0.18);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.dash-percent-badge.mid {
+    background: rgba(56, 189, 248, 0.18);
+    color: #38bdf8;
+    border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.dash-percent-badge.low {
+    background: rgba(245, 158, 11, 0.18);
+    color: #fbbf24;
+    border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.empty-history-msg {
+    color: #64748b;
+    font-size: 0.9rem;
+    text-align: center;
+    padding: 1rem 0;
+}
+
 .saved-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -669,25 +772,27 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 10px;
     padding: 9px 12px;
     border-radius: 8px;
     background: rgba(15, 23, 42, 0.85);
     border: 1px solid rgba(71, 85, 105, 0.3);
-    font-size: 0.88rem;
+    font-size: 0.86rem;
 }
 
 .history-doc {
     color: #e2e8f0;
     font-weight: 600;
-    max-width: 55%;
+    max-width: 45%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .history-badge {
-    font-weight: 800;
+    font-weight: 700;
     color: #00f5d4;
+    white-space: nowrap;
 }
 
 .result-actions {
@@ -702,5 +807,9 @@ body {
     }
     .hud-bar {
         padding: 0.85rem 1rem;
+    }
+    .dash-history-row {
+        flex-direction: column;
+        align-items: flex-start;
     }
 }

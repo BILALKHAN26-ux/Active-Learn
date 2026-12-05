@@ -35,7 +35,7 @@
                     <label for="file-input" class="drop-zone" id="drop-zone">
                         <div class="drop-icon-3d">📄</div>
                         <p class="drop-title" id="file-label">Drop your PDF or TXT notes here, or click to browse</p>
-                        <span class="drop-hint">Powered by ChromaDB &amp; Gemini 2.5</span>
+                        <span class="drop-hint">Powered by Vector Retrieval &amp; Gemini 2.5</span>
                         <input type="file" id="file-input" name="document" accept=".pdf,.txt" required hidden>
                     </label>
 
@@ -54,6 +54,32 @@
                 </div>
 
                 <div class="error-banner hidden" id="error-box"></div>
+            </div>
+
+            <div class="glass-card tilt-card history-dashboard-card" id="dashboard-history-card">
+                <div class="card-glare"></div>
+                <div class="history-card-header">
+                    <h2 class="section-heading">Assessment History</h2>
+                    <span class="history-sub">Uploaded Material • Questions Answered &amp; Right • Score %</span>
+                </div>
+
+                <div class="dashboard-history-list" id="dashboard-history-list">
+                    {% if attempt_history %}
+                        {% for item in attempt_history %}
+                        <div class="dash-history-row">
+                            <div class="dash-doc-info">
+                                <span class="dash-doc-name">{{ item.doc_name }}</span>
+                                <span class="dash-doc-stats">Answered: <strong>{{ item.answered }}/{{ item.total }}</strong> • Right: <strong>{{ item.correct }}</strong></span>
+                            </div>
+                            <span class="dash-percent-badge {% if item.percentage >= 80 %}high{% elif item.percentage >= 50 %}mid{% else %}low{% endif %}">
+                                {{ item.percentage }}%
+                            </span>
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <p class="empty-history-msg" id="empty-history-msg">No assessments completed yet. Upload a study file above to record your first score.</p>
+                    {% endif %}
+                </div>
             </div>
 
             {% if saved_quizzes %}
@@ -132,7 +158,7 @@
 
                 <div class="result-actions">
                     <button type="button" class="btn-3d primary" id="retake-btn">Shuffle &amp; Retake</button>
-                    <button type="button" class="btn-3d secondary" id="new-doc-btn">Upload New Material</button>
+                    <button type="button" class="btn-3d secondary" id="new-doc-btn">Back to Dashboard</button>
                 </div>
             </div>
         </section>

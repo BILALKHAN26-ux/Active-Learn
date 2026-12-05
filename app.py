@@ -42,59 +42,22 @@ def init_db():
             CREATE TABLE IF NOT EXISTS quiz_attempts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 doc_name TEXT NOT NULL,
-                score INTEGER NOT NULL,
+                answered INTEGER NOT NULL,
+                correct INTEGER NOT NULL,
                 total INTEGER NOT NULL,
                 percentage INTEGER NOT NULL,
                 attempted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        try:
+            conn.execute("ALTER TABLE quiz_attempts ADD COLUMN answered INTEGER DEFAULT 5")
+        except sqlite3.OperationalError:
+            pass
+        try:
+            conn.execute("ALTER TABLE quiz_attempts ADD COLUMN correct INTEGER DEFAULT 0")
+        except sqlite3.OperationalError:
+            pass
 
-@app.route("/save_attempt", methods=["POST"])
-def save_attempt():
-    data = request.get_json()
-    doc_name = data.get("doc_name", "Untitled Notes")
-    score = int(data.get("score", 0))
-    total = int(data.get("total", 5))
-    percentage = int(data.get("percentage", 0))
-
-    with sqlite3.connect(DB_PATH) as conn:
-        conn.execute(
-            "INSERT INTO quiz_attempts (doc_name, score, total, percentage) VALUES (?, ?, ?, ?)",
-            (doc_name, score, total, percentage)
-        )
-        rows = conn.execute(
-            "SELECT doc_name, score, total, percentage, attempted_at FROM quiz_attempts ORDER BY id DESC LIMIT 8"
-        ).fetchall()
-
-    history = [
-        {
-            "doc_name": r[0],
-            "score": r[1],
-            "total": r[2],
-            "percentage": r[3],
-            "attempted_at": r[4]
-        }
-        for r in rows
-    ]
-    return jsonify({"history": history})
-
-@app.route("/history", methods=["GET"])
-def get_history():
-    with sqlite3.connect(DB_PATH) as conn:
-        rows = conn.execute(
-            "SELECT doc_name, score, total, percentage, attempted_at FROM quiz_attempts ORDER BY id DESC LIMIT 8"
-        ).fetchall()
-    history = [
-        {
-            "doc_name": r[0],
-            "score": r[1],
-            "total": r[2],
-            "percentage": r[3],
-            "attempted_at": r[4]
-        }
-        for r in rows
-    ]
-    return jsonify({"history": history})
 init_db()
 
 def save_quiz_to_db(doc_name, quiz_data):
@@ -122,6 +85,34 @@ def get_recent_quizzes(limit=6):
             (limit,)
         ).fetchall()
     return [{"id": r[0], "doc_name": r[1], "created_at": r[2]} for r in rows]
+
+def get_attempt_history(limit=10):
+    with sqlite3.connect(DB_PATH) as conn:
+        rows = conn.execute(
+            """
+            SELECT doc_name,
+                   COALESCE(answered, total),
+                   COALESCE(correct, score, 0),
+                   total,
+                   percentage,
+                   attempted_at
+            FROM quiz_attempts
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (limit,)
+        ).fetchall()
+    return [
+        {
+            "doc_name": r[0],
+            "answered": r[1],
+            "correct": r[2],
+            "total": r[3],
+            "percentage": r[4],
+            "attempted_at": r[5]
+        }
+        for r in rows
+    ]
 
 def extract_and_chunk(file_bytes, filename, chunk_size=1200, overlap=150):
     raw_text = ""
@@ -172,6 +163,7 @@ def cosine_similarity(vec_a, vec_b):
     if norm_a == 0 or norm_b == 0:
         return 0.0
     return dot / (norm_a * norm_b)
+
 def retrieve_context_via_vectors(chunks, doc_tag):
     emb_result = client.models.embed_content(
         model="gemini-embedding-001",
@@ -207,7 +199,11 @@ def shuffle_quiz_options(questions):
 
 @app.route("/", methods=["GET"])
 def index():
-    return render_template("index.html", saved_quizzes=get_recent_quizzes())
+    return render_template(
+        "index.html",
+        saved_quizzes=get_recent_quizzes(),
+        attempt_history=get_attempt_history()
+    )
 
 @app.route("/generate", methods=["POST"])
 def generate():
@@ -302,6 +298,26 @@ def load_saved_quiz(quiz_id):
         "doc_name": doc_name,
         "questions": questions
     })
+
+@app.route("/save_attempt", methods=["POST"])
+def save_attempt():
+    data = request.get_json() or {}
+    doc_name = data.get("doc_name", "Untitled Notes")
+    answered = int(data.get("answered", 0))
+    correct = int(data.get("correct", 0))
+    total = int(data.get("total", 5))
+    percentage = int(data.get("percentage", 0))
+
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            """
+            INSERT INTO quiz_attempts (doc_name, answered, correct, total, percentage)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (doc_name, answered, correct, total, percentage)
+        )
+
+    return jsonify({"history": get_attempt_history(10)})
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
