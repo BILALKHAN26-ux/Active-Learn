@@ -325,7 +325,6 @@ body {
     color: #cbd5e1;
 }
 
-/* Dashboard History Card */
 .history-card-header {
     display: flex;
     justify-content: space-between;
@@ -349,7 +348,7 @@ body {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    max-height: 260px;
+    max-height: 280px;
     overflow-y: auto;
 }
 
@@ -368,6 +367,29 @@ body {
 .dash-history-row:hover {
     border-color: #38bdf8;
     transform: translateX(4px);
+}
+
+.dash-left-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.dash-thumb {
+    width: 48px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    background: #0f172a;
+    cursor: zoom-in;
+    flex-shrink: 0;
+    transition: transform 0.2s ease;
+}
+
+.dash-thumb:hover {
+    transform: scale(1.08);
 }
 
 .dash-doc-info {
@@ -438,6 +460,7 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 10px;
     padding: 12px 14px;
     background: rgba(15, 23, 42, 0.75);
     border: 1px solid rgba(56, 189, 248, 0.2);
@@ -453,11 +476,27 @@ body {
     transform: translateY(-2px);
 }
 
+.chip-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 74%;
+}
+
+.chip-thumb {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    object-fit: cover;
+    border: 1px solid rgba(0, 245, 212, 0.4);
+    flex-shrink: 0;
+}
+
 .chip-title {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    max-width: 72%;
     font-size: 0.9rem;
 }
 
@@ -465,6 +504,7 @@ body {
     color: #38bdf8;
     font-weight: 700;
     font-size: 0.82rem;
+    flex-shrink: 0;
 }
 
 .progress-nodes {
@@ -502,6 +542,8 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
     margin-bottom: 12px;
     font-size: 0.82rem;
 }
@@ -513,12 +555,63 @@ body {
     letter-spacing: 1px;
 }
 
+.q-visual-badge {
+    background: rgba(247, 37, 133, 0.18);
+    border: 1px solid rgba(247, 37, 133, 0.45);
+    color: #f9a8d4;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-weight: 700;
+    font-size: 0.76rem;
+}
+
 .q-doc {
     color: #64748b;
-    max-width: 55%;
+    max-width: 45%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* Question Diagram Box */
+.q-image-box {
+    position: relative;
+    margin-bottom: 1.25rem;
+    border-radius: 14px;
+    overflow: hidden;
+    background: #080d19;
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    text-align: center;
+}
+
+.q-diagram-img {
+    display: block;
+    width: 100%;
+    max-height: 270px;
+    object-fit: contain;
+    background: #ffffff;
+    cursor: zoom-in;
+}
+
+.zoom-hint-btn {
+    position: absolute;
+    bottom: 10px;
+    right: 10px;
+    background: rgba(5, 8, 17, 0.82);
+    color: #38bdf8;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    padding: 5px 11px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+}
+
+.zoom-hint-btn:hover {
+    background: #0f172a;
+    color: #00f5d4;
 }
 
 .q-text {
@@ -799,6 +892,54 @@ body {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
+}
+
+/* Fullscreen Diagram Lightbox */
+.image-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: rgba(2, 6, 17, 0.88);
+    backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+}
+
+.image-modal-inner {
+    position: relative;
+    max-width: 92vw;
+    max-height: 90vh;
+    background: #0f172a;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 16px;
+    padding: 1rem;
+    box-shadow: 0 25px 70px rgba(0, 0, 0, 0.8);
+}
+
+.image-modal-inner img {
+    display: block;
+    max-width: 86vw;
+    max-height: 80vh;
+    object-fit: contain;
+    background: #ffffff;
+    border-radius: 10px;
+}
+
+.modal-close-btn {
+    position: absolute;
+    top: -14px;
+    right: -14px;
+    background: #ef4444;
+    color: #ffffff;
+    border: none;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-weight: 800;
+    font-size: 0.82rem;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(239, 68, 68, 0.5);
 }
 
 @media (max-width: 540px) {

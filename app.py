@@ -2,6 +2,7 @@ import io
 import os
 import json
 import math
+import base64
 import random
 import sqlite3
 from flask import Flask, render_template, request, jsonify
@@ -27,6 +28,7 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 doc_name TEXT NOT NULL,
                 quiz_json TEXT NOT NULL,
+                preview_image TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
@@ -46,17 +48,20 @@ def init_db():
                 correct INTEGER NOT NULL,
                 total INTEGER NOT NULL,
                 percentage INTEGER NOT NULL,
+                preview_image TEXT,
                 attempted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
-        try:
-            conn.execute("ALTER TABLE quiz_attempts ADD COLUMN answered INTEGER DEFAULT 5")
-        except sqlite3.OperationalError:
-            pass
-        try:
-            conn.execute("ALTER TABLE quiz_attempts ADD COLUMN correct INTEGER DEFAULT 0")
-        except sqlite3.OperationalError:
-            pass
+        for alter_sql in [
+            "ALTER TABLE saved_quizzes ADD COLUMN preview_image TEXT",
+            "ALTER TABLE quiz_attempts ADD COLUMN answered INTEGER DEFAULT 5",
+            "ALTER TABLE quiz_attempts ADD COLUMN correct INTEGER DEFAULT 0",
+            "ALTER TABLE quiz_attempts ADD COLUMN preview_image TEXT"
+        ]:
+            try:
+                conn.execute(alter_sql)
+            except sqlite3.OperationalError:
+                pass
         try:
             conn.execute("UPDATE quiz_attempts SET correct = score WHERE correct = 0 AND score IS NOT NULL")
         except sqlite3.OperationalError:
@@ -64,31 +69,34 @@ def init_db():
 
 init_db()
 
-def save_quiz_to_db(doc_name, quiz_data):
+def save_quiz_to_db(doc_name, quiz_data, preview_image=None):
     with sqlite3.connect(DB_PATH) as conn:
         cursor = conn.execute(
-            "INSERT INTO saved_quizzes (doc_name, quiz_json) VALUES (?, ?)",
-            (doc_name, json.dumps(quiz_data))
+            "INSERT INTO saved_quizzes (doc_name, quiz_json, preview_image) VALUES (?, ?, ?)",
+            (doc_name, json.dumps(quiz_data), preview_image)
         )
         return cursor.lastrowid
 
 def get_quiz_from_db(quiz_id):
     with sqlite3.connect(DB_PATH) as conn:
         row = conn.execute(
-            "SELECT doc_name, quiz_json FROM saved_quizzes WHERE id = ?",
+            "SELECT doc_name, quiz_json, preview_image FROM saved_quizzes WHERE id = ?",
             (quiz_id,)
         ).fetchone()
     if not row:
-        return None, []
-    return row[0], json.loads(row[1])
+        return None, [], None
+    return row[0], json.loads(row[1]), row[2]
 
 def get_recent_quizzes(limit=6):
     with sqlite3.connect(DB_PATH) as conn:
         rows = conn.execute(
-            "SELECT id, doc_name, created_at FROM saved_quizzes ORDER BY id DESC LIMIT ?",
+            "SELECT id, doc_name, preview_image, created_at FROM saved_quizzes ORDER BY id DESC LIMIT ?",
             (limit,)
         ).fetchall()
-    return [{"id": r[0], "doc_name": r[1], "created_at": r[2]} for r in rows]
+    return [
+        {"id": r[0], "doc_name": r[1], "preview_image": r[2], "created_at": r[3]}
+        for r in rows
+    ]
 
 def get_attempt_history(limit=10):
     with sqlite3.connect(DB_PATH) as conn:
@@ -99,6 +107,7 @@ def get_attempt_history(limit=10):
                    COALESCE(correct, 0),
                    total,
                    percentage,
+                   preview_image,
                    attempted_at
             FROM quiz_attempts
             ORDER BY id DESC
@@ -113,19 +122,59 @@ def get_attempt_history(limit=10):
             "correct": r[2],
             "total": r[3],
             "percentage": r[4],
-            "attempted_at": r[5]
+            "preview_image": r[5],
+            "attempted_at": r[6]
         }
         for r in rows
     ]
 
+def detect_image_mime(data):
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    return None
+
+def extract_images_from_pdf(file_bytes, page_indices, max_images=3):
+    reader = PdfReader(io.BytesIO(file_bytes))
+    extracted = []
+    seen_sizes = set()
+
+    for idx in page_indices:
+        if len(extracted) >= max_images:
+            break
+        page = reader.pages[idx]
+        for img in getattr(page, "images", []):
+            if len(extracted) >= max_images:
+                break
+            data = getattr(img, "data", b"")
+            size = len(data)
+            if size < 8000 or size > 850000 or size in seen_sizes:
+                continue
+            mime = detect_image_mime(data)
+            if not mime:
+                continue
+            seen_sizes.add(size)
+            b64 = base64.b64encode(data).decode("ascii")
+            extracted.append({
+                "id": f"img_{len(extracted)}",
+                "page": idx + 1,
+                "mime": mime,
+                "bytes": data,
+                "data_uri": f"data:{mime};base64,{b64}"
+            })
+
+    return extracted
+
 def extract_and_chunk(file_bytes, filename, chunk_size=1200, overlap=150):
     raw_text = ""
+    sampled_indices = []
 
     if filename.endswith(".pdf"):
         reader = PdfReader(io.BytesIO(file_bytes))
         total_pages = len(reader.pages)
-        page_indices = sorted(random.sample(range(total_pages), min(total_pages, 15)))
-        for idx in page_indices:
+        sampled_indices = sorted(random.sample(range(total_pages), min(total_pages, 15)))
+        for idx in sampled_indices:
             page_text = reader.pages[idx].extract_text()
             if page_text:
                 raw_text += page_text + "\n"
@@ -134,7 +183,7 @@ def extract_and_chunk(file_bytes, filename, chunk_size=1200, overlap=150):
 
     raw_text = raw_text.strip()
     if not raw_text:
-        return []
+        return [], sampled_indices
 
     chunks = []
     step = chunk_size - overlap
@@ -143,13 +192,13 @@ def extract_and_chunk(file_bytes, filename, chunk_size=1200, overlap=150):
         if len(piece) > 30:
             chunks.append(piece)
 
-    return chunks[:20]
+    return chunks[:20], sampled_indices
 
 def sample_scanned_pdf(file_bytes, max_pages=6):
     reader = PdfReader(io.BytesIO(file_bytes))
     total_pages = len(reader.pages)
     if total_pages == 0:
-        return None
+        return None, []
 
     page_indices = sorted(random.sample(range(total_pages), min(total_pages, max_pages)))
     writer = PdfWriter()
@@ -158,7 +207,7 @@ def sample_scanned_pdf(file_bytes, max_pages=6):
 
     output_stream = io.BytesIO()
     writer.write(output_stream)
-    return output_stream.getvalue()
+    return output_stream.getvalue(), page_indices
 
 def cosine_similarity(vec_a, vec_b):
     dot = sum(a * b for a, b in zip(vec_a, vec_b))
@@ -213,7 +262,7 @@ def index():
 def generate():
     file = request.files.get("document") or request.files.get("file")
     if not file or file.filename == "":
-        return jsonify({"error": "Please select a valid .pdf or .txt file."}), 400
+        return jsonify({"error": "Please select a valid .pdf, .txt, .png, or .jpg file."}), 400
 
     filename = file.filename.lower()
     file_bytes = file.read()
@@ -229,45 +278,89 @@ Return valid JSON matching this exact schema:
     "options": ["Option A", "Option B", "Option C", "Option D"],
     "correct_index": 0,
     "explanation": "Clear explanation of why this answer is correct",
-    "citation": "Exact supporting quote or page reference from the study notes"
+    "citation": "Exact supporting quote or page/figure reference from the study notes",
+    "image_id": "img_0 or null"
   }
 ]
 """
 
     try:
-        chunks = extract_and_chunk(file_bytes, filename)
+        extracted_images = []
+        gemini_contents = []
 
-        if chunks:
-            doc_tag = f"{file.filename}_{random.randint(10000, 99999)}"
-            context_text = retrieve_context_via_vectors(chunks, doc_tag)
-            prompt = f"""
-Generate 10 distinct, non-repeating multiple-choice questions strictly based on the following study notes.
+        if filename.endswith((".png", ".jpg", ".jpeg")):
+            mime = detect_image_mime(file_bytes)
+            if not mime:
+                return jsonify({"error": "Unsupported or corrupted image file."}), 400
+            b64 = base64.b64encode(file_bytes).decode("ascii")
+            extracted_images.append({
+                "id": "img_0",
+                "page": 1,
+                "mime": mime,
+                "bytes": file_bytes,
+                "data_uri": f"data:{mime};base64,{b64}"
+            })
+            gemini_contents.append(f"""
+Analyze the uploaded study image [Image ID: img_0] and generate 8 distinct multiple-choice questions directly based on the diagram, labels, formulas, or visual concepts shown in it.
+Set "image_id" to "img_0" for every question.
+
+{schema_instructions}
+""")
+            gemini_contents.append(types.Part.from_bytes(data=file_bytes, mime_type=mime))
+
+        else:
+            chunks, sampled_indices = extract_and_chunk(file_bytes, filename)
+
+            if filename.endswith(".pdf"):
+                extracted_images = extract_images_from_pdf(file_bytes, sampled_indices, max_images=3)
+
+            image_guidance = ""
+            if extracted_images:
+                image_guidance = """
+IMPORTANT VISUAL INSTRUCTION:
+The study material contains extracted figures/diagrams labeled with Image IDs (such as img_0, img_1).
+Frame 3 to 4 of the 10 questions directly around those images (for example, asking the student to identify a component, trace a circuit/process, or interpret a diagram shown in the image) and set "image_id" to that exact Image ID.
+For questions answered purely from text, set "image_id" to null.
+"""
+
+            if chunks:
+                doc_tag = f"{file.filename}_{random.randint(10000, 99999)}"
+                context_text = retrieve_context_via_vectors(chunks, doc_tag)
+                prompt = f"""
+Generate 10 distinct, non-repeating multiple-choice questions strictly based on the following study notes and attached images.
+{image_guidance}
 
 Study Notes:
 {context_text}
 
 {schema_instructions}
 """
-            gemini_contents = prompt
+                gemini_contents.append(prompt)
 
-        elif filename.endswith(".pdf"):
-            sampled_pdf = sample_scanned_pdf(file_bytes, max_pages=6)
-            if not sampled_pdf:
-                return jsonify({"error": "This PDF contains no readable pages."}), 400
-
-            pdf_part = types.Part.from_bytes(
-                data=sampled_pdf,
-                mime_type="application/pdf"
-            )
-            prompt = f"""
+            elif filename.endswith(".pdf"):
+                sampled_pdf, scan_indices = sample_scanned_pdf(file_bytes, max_pages=6)
+                if not sampled_pdf:
+                    return jsonify({"error": "This PDF contains no readable pages."}), 400
+                if not extracted_images:
+                    extracted_images = extract_images_from_pdf(file_bytes, scan_indices, max_images=3)
+                pdf_part = types.Part.from_bytes(
+                    data=sampled_pdf,
+                    mime_type="application/pdf"
+                )
+                prompt = f"""
 Read the scanned pages, text, and diagrams in this PDF and generate 10 distinct, non-repeating multiple-choice questions strictly based on the material shown.
+{image_guidance}
 
 {schema_instructions}
 """
-            gemini_contents = [pdf_part, prompt]
+                gemini_contents.extend([pdf_part, prompt])
 
-        else:
-            return jsonify({"error": "Could not extract readable text from this file."}), 400
+            else:
+                return jsonify({"error": "Could not extract readable text from this file."}), 400
+
+            for img in extracted_images:
+                gemini_contents.append(f"\n[Image ID: {img['id']} | Page {img['page']}]")
+                gemini_contents.append(types.Part.from_bytes(data=img["bytes"], mime_type=img["mime"]))
 
         response = client.models.generate_content(
             model="gemini-2.5-flash",
@@ -279,13 +372,33 @@ Read the scanned pages, text, and diagrams in this PDF and generate 10 distinct,
         )
 
         pool = json.loads(response.text)
-        selected = random.sample(pool, min(len(pool), 5))
+        image_map = {img["id"]: img["data_uri"] for img in extracted_images}
+
+        for q in pool:
+            img_id = q.get("image_id")
+            q["image_data"] = image_map.get(img_id) if img_id in image_map else None
+
+        visual_qs = [q for q in pool if q.get("image_data")]
+        text_qs = [q for q in pool if not q.get("image_data")]
+
+        selected = visual_qs[:3]
+        needed = 5 - len(selected)
+        if needed > 0:
+            selected += random.sample(text_qs, min(len(text_qs), needed))
+        if len(selected) < 5:
+            leftovers = [q for q in pool if q not in selected]
+            selected += random.sample(leftovers, min(len(leftovers), 5 - len(selected)))
+
+        random.shuffle(selected)
         selected = shuffle_quiz_options(selected)
 
-        quiz_id = save_quiz_to_db(file.filename, selected)
+        preview_image = extracted_images[0]["data_uri"] if extracted_images else None
+        quiz_id = save_quiz_to_db(file.filename, selected, preview_image)
+
         return jsonify({
             "quiz_id": quiz_id,
             "doc_name": file.filename,
+            "preview_image": preview_image,
             "questions": selected
         })
     except Exception as e:
@@ -293,13 +406,14 @@ Read the scanned pages, text, and diagrams in this PDF and generate 10 distinct,
 
 @app.route("/quiz/<int:quiz_id>", methods=["GET"])
 def load_saved_quiz(quiz_id):
-    doc_name, questions = get_quiz_from_db(quiz_id)
+    doc_name, questions, preview_image = get_quiz_from_db(quiz_id)
     if not questions:
         return jsonify({"error": "Saved quiz not found."}), 404
     questions = shuffle_quiz_options(questions)
     return jsonify({
         "quiz_id": quiz_id,
         "doc_name": doc_name,
+        "preview_image": preview_image,
         "questions": questions
     })
 
@@ -311,14 +425,15 @@ def save_attempt():
     correct = int(data.get("correct", 0))
     total = int(data.get("total", 5))
     percentage = int(data.get("percentage", 0))
+    preview_image = data.get("preview_image")
 
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute(
             """
-            INSERT INTO quiz_attempts (doc_name, answered, correct, total, percentage)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO quiz_attempts (doc_name, answered, correct, total, percentage, preview_image)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (doc_name, answered, correct, total, percentage)
+            (doc_name, answered, correct, total, percentage, preview_image)
         )
 
     return jsonify({"history": get_attempt_history(10)})

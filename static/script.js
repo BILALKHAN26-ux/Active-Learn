@@ -416,6 +416,32 @@
         });
     });
 
+    const imageModal = document.getElementById("image-modal");
+    const modalFullImg = document.getElementById("modal-full-img");
+    const modalCloseBtn = document.getElementById("modal-close-btn");
+
+    function openImageModal(src) {
+        if (!src) return;
+        modalFullImg.src = src;
+        imageModal.classList.remove("hidden");
+    }
+
+    document.addEventListener("click", (e) => {
+        if (e.target.classList.contains("zoomable-img")) {
+            openImageModal(e.target.src);
+        }
+    });
+
+    modalCloseBtn.addEventListener("click", () => {
+        imageModal.classList.add("hidden");
+    });
+
+    imageModal.addEventListener("click", (e) => {
+        if (e.target === imageModal) {
+            imageModal.classList.add("hidden");
+        }
+    });
+
     const uploadStage = document.getElementById("upload-stage");
     const quizStage = document.getElementById("quiz-stage");
     const resultStage = document.getElementById("result-stage");
@@ -437,7 +463,11 @@
     const progressNodes = document.getElementById("progress-nodes");
     const questionCard = document.getElementById("question-card");
     const qCounter = document.getElementById("q-counter");
+    const qVisualBadge = document.getElementById("q-visual-badge");
     const qDocName = document.getElementById("q-doc-name");
+    const qImageBox = document.getElementById("q-image-box");
+    const qImage = document.getElementById("q-image");
+    const zoomDiagramBtn = document.getElementById("zoom-diagram-btn");
     const qText = document.getElementById("q-text");
     const optionsGrid = document.getElementById("options-grid");
     const feedbackDrawer = document.getElementById("feedback-drawer");
@@ -446,9 +476,14 @@
     const citationQuote = document.getElementById("citation-quote");
     const nextBtn = document.getElementById("next-btn");
 
+    zoomDiagramBtn.addEventListener("click", () => {
+        openImageModal(qImage.src);
+    });
+
     let quizState = {
         quizId: null,
         docName: "",
+        previewImage: null,
         questions: [],
         currentIndex: 0,
         score: 0,
@@ -529,6 +564,7 @@
         quizState = {
             quizId: data.quiz_id,
             docName: data.doc_name,
+            previewImage: data.preview_image || null,
             questions: data.questions,
             currentIndex: 0,
             score: 0,
@@ -570,6 +606,17 @@
         const populate = () => {
             qCounter.textContent = `Question ${quizState.currentIndex + 1} of ${total}`;
             qDocName.textContent = quizState.docName;
+
+            if (q.image_data) {
+                qImage.src = q.image_data;
+                qImageBox.classList.remove("hidden");
+                qVisualBadge.classList.remove("hidden");
+            } else {
+                qImage.src = "";
+                qImageBox.classList.add("hidden");
+                qVisualBadge.classList.add("hidden");
+            }
+
             qText.textContent = q.question;
             feedbackDrawer.classList.add("hidden");
             nextBtn.classList.add("hidden");
@@ -669,6 +716,9 @@
 
         history.forEach((item) => {
             const tier = item.percentage >= 80 ? "high" : item.percentage >= 50 ? "mid" : "low";
+            const thumbHtml = item.preview_image
+                ? `<img src="${item.preview_image}" alt="Material diagram" class="dash-thumb zoomable-img">`
+                : "";
 
             const resRow = document.createElement("div");
             resRow.className = "history-row";
@@ -681,9 +731,12 @@
             const dashRow = document.createElement("div");
             dashRow.className = "dash-history-row";
             dashRow.innerHTML = `
-                <div class="dash-doc-info">
-                    <span class="dash-doc-name">${item.doc_name}</span>
-                    <span class="dash-doc-stats">Answered: <strong>${item.answered}/${item.total}</strong> • Right: <strong>${item.correct}</strong></span>
+                <div class="dash-left-wrap">
+                    ${thumbHtml}
+                    <div class="dash-doc-info">
+                        <span class="dash-doc-name">${item.doc_name}</span>
+                        <span class="dash-doc-stats">Answered: <strong>${item.answered}/${item.total}</strong> • Right: <strong>${item.correct}</strong></span>
+                    </div>
                 </div>
                 <span class="dash-percent-badge ${tier}">${item.percentage}%</span>
             `;
@@ -740,7 +793,8 @@
                 answered: answeredCount,
                 correct: quizState.score,
                 total: total,
-                percentage: percentage
+                percentage: percentage,
+                preview_image: quizState.previewImage
             })
         })
             .then((res) => res.json())

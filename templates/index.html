@@ -26,7 +26,7 @@
         <section id="upload-stage" class="stage active">
             <header class="hero-header">
                 <h1 class="neon-title">ACTIVE LEARN</h1>
-                <p class="hero-subtitle">Transform study documents into interactive 3D assessments with instant source verification.</p>
+                <p class="hero-subtitle">Transform study documents &amp; diagrams into interactive 3D assessments.</p>
             </header>
 
             <div class="glass-card tilt-card" id="upload-card">
@@ -34,9 +34,9 @@
                 <form id="upload-form">
                     <label for="file-input" class="drop-zone" id="drop-zone">
                         <div class="drop-icon-3d">📄</div>
-                        <p class="drop-title" id="file-label">Drop your PDF or TXT notes here, or click to browse</p>
-                        <span class="drop-hint">Powered by Vector Retrieval &amp; Gemini 2.5</span>
-                        <input type="file" id="file-input" name="document" accept=".pdf,.txt" required hidden>
+                        <p class="drop-title" id="file-label">Drop your PDF, TXT, or Diagram Image here</p>
+                        <span class="drop-hint">Multimodal Diagram Recognition &amp; Vector Retrieval</span>
+                        <input type="file" id="file-input" name="document" accept=".pdf,.txt,.png,.jpg,.jpeg" required hidden>
                     </label>
 
                     <button type="submit" class="btn-3d primary" id="generate-btn">
@@ -50,7 +50,7 @@
                         <div class="ring ring-2"></div>
                         <div class="ring ring-3"></div>
                     </div>
-                    <p id="loader-text">Indexing chunks &amp; synthesizing questions...</p>
+                    <p id="loader-text">Extracting text &amp; diagrams, synthesizing questions...</p>
                 </div>
 
                 <div class="error-banner hidden" id="error-box"></div>
@@ -60,16 +60,21 @@
                 <div class="card-glare"></div>
                 <div class="history-card-header">
                     <h2 class="section-heading">Assessment History</h2>
-                    <span class="history-sub">Uploaded Material • Questions Answered &amp; Right • Score %</span>
+                    <span class="history-sub">Uploaded Material • Visual Preview • Score %</span>
                 </div>
 
                 <div class="dashboard-history-list" id="dashboard-history-list">
                     {% if attempt_history %}
                         {% for item in attempt_history %}
                         <div class="dash-history-row">
-                            <div class="dash-doc-info">
-                                <span class="dash-doc-name">{{ item.doc_name }}</span>
-                                <span class="dash-doc-stats">Answered: <strong>{{ item.answered }}/{{ item.total }}</strong> • Right: <strong>{{ item.correct }}</strong></span>
+                            <div class="dash-left-wrap">
+                                {% if item.preview_image %}
+                                <img src="{{ item.preview_image }}" alt="Material diagram" class="dash-thumb zoomable-img">
+                                {% endif %}
+                                <div class="dash-doc-info">
+                                    <span class="dash-doc-name">{{ item.doc_name }}</span>
+                                    <span class="dash-doc-stats">Answered: <strong>{{ item.answered }}/{{ item.total }}</strong> • Right: <strong>{{ item.correct }}</strong></span>
+                                </div>
                             </div>
                             <span class="dash-percent-badge {% if item.percentage >= 80 %}high{% elif item.percentage >= 50 %}mid{% else %}low{% endif %}">
                                 {{ item.percentage }}%
@@ -89,7 +94,12 @@
                 <div class="saved-grid">
                     {% for item in saved_quizzes %}
                     <button type="button" class="saved-chip" data-quiz-id="{{ item.id }}">
-                        <span class="chip-title">{{ item.doc_name }}</span>
+                        <span class="chip-left">
+                            {% if item.preview_image %}
+                            <img src="{{ item.preview_image }}" alt="" class="chip-thumb">
+                            {% endif %}
+                            <span class="chip-title">{{ item.doc_name }}</span>
+                        </span>
                         <span class="chip-action">Retake →</span>
                     </button>
                     {% endfor %}
@@ -106,7 +116,13 @@
                     <div class="card-glare"></div>
                     <div class="q-meta">
                         <span class="q-tag" id="q-counter">Question 1 of 5</span>
+                        <span class="q-visual-badge hidden" id="q-visual-badge">🖼️ Diagram Question</span>
                         <span class="q-doc" id="q-doc-name"></span>
+                    </div>
+
+                    <div class="q-image-box hidden" id="q-image-box">
+                        <img id="q-image" src="" alt="Study Material Diagram" class="q-diagram-img zoomable-img">
+                        <button type="button" class="zoom-hint-btn" id="zoom-diagram-btn">🔍 Expand Image</button>
                     </div>
 
                     <h2 class="q-text" id="q-text"></h2>
@@ -163,5 +179,12 @@
             </div>
         </section>
     </main>
+
+    <div class="image-modal hidden" id="image-modal">
+        <div class="image-modal-inner">
+            <button type="button" class="modal-close-btn" id="modal-close-btn">✕ Close</button>
+            <img id="modal-full-img" src="" alt="Expanded Diagram">
+        </div>
+    </div>
 </body>
 </html>
