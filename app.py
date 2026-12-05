@@ -359,7 +359,7 @@ Set "image_id" to "img_0" for every question.
                 image_guidance = """
 IMPORTANT VISUAL INSTRUCTION:
 The study material contains extracted figures/diagrams labeled with Image IDs (such as img_0, img_1).
-Frame 3 to 4 of the 10 questions directly around those images (for example, asking the student to identify a component, trace a circuit/process, or interpret a diagram shown in the image) and set "image_id" to that exact Image ID.
+Frame 5 to 7  of the 10 questions directly around those images and topic related to them (for example, asking the student to identify a component and with no clues, trace a circuit/process with no clues, or interpret a diagram shown in the image) and set "image_id" to that exact Image ID.
 For questions answered purely from text, set "image_id" to null.
 """
 
