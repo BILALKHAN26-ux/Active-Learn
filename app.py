@@ -333,11 +333,11 @@ def generate():
     if not file_bytes:
         return jsonify({"error": "The uploaded file is empty."}), 400
 
-    difficulty_rules = """
-DIFFICULTY & COGNITIVE LEVEL (MODERATE TO DIFFICULT):
-- Strictly forbid simple identification, definition, or direct label-reading questions (never ask "What is X?" or "Which part is labeled Y?").
-- Every image-based question must require 2 to 3 steps of reasoning: tracing a process/signal/flow through the figure, predicting the outcome of a modified condition or fault ("what-if" scenario), comparing two stages in the diagram, or combining a visual detail from the image with a rule/formula from the study notes.
-- Distractor design: All 3 incorrect options must represent realistic student misconceptions, inverted cause-and-effect, or intermediate step errors. Keep all 4 options similar in length and technical precision.
+    image_moderate_rules = """
+IMAGE QUESTION DIFFICULTY RULE (MODERATE LEVEL ONLY FOR IMAGE QUESTIONS):
+- Do NOT make image-based questions overly easy (avoid simple direct label reading like "What is labeled X?" or "Identify the object shown").
+- Keep image-based questions at a fair, moderate student level (not overly extreme or obscure): require 2 steps of reasoning such as tracing a flow or sequence in the diagram, comparing two components/stages shown, or connecting a visual feature in the image to a concept from the notes.
+- Make all 4 options plausible and similar in length so the answer is not immediately obvious.
 """
 
     schema_instructions = """
@@ -374,7 +374,7 @@ Return valid JSON matching this exact schema:
             gemini_contents.append(f"""
 Analyze the uploaded study image [Image ID: img_0] and generate 8 distinct multiple-choice questions based on the diagram, relationships, or visual data shown in it.
 Set "image_id" to "img_0" for every question.
-{difficulty_rules}
+{image_moderate_rules}
 {schema_instructions}
 """)
             gemini_contents.append(types.Part.from_bytes(data=clean_bytes, mime_type=mime))
@@ -385,14 +385,16 @@ Set "image_id" to "img_0" for every question.
             if filename.endswith(".pdf"):
                 extracted_images = extract_images_from_pdf(file_bytes, sampled_indices, max_images=2)
 
-            image_guidance = difficulty_rules
+            image_guidance = ""
             if extracted_images:
                 image_guidance = f"""
 IMPORTANT VISUAL INSTRUCTION:
 The study material contains extracted figures/diagrams labeled with Image IDs (such as img_0, img_1).
 Frame 3 to 4 of the 10 questions directly around those images and set "image_id" to that exact Image ID.
-For questions answered purely from text, set "image_id" to null.
-{difficulty_rules}
+{image_moderate_rules}
+
+TEXT QUESTION INSTRUCTION:
+For questions answered purely from text (where "image_id" is null), keep them at a standard, well-balanced difficulty level.
 """
 
             if chunks:
@@ -444,9 +446,9 @@ Read the scanned pages, text, and diagrams in this PDF and generate 10 distinct,
             model="gemini-2.5-flash",
             contents=gemini_contents,
             config=types.GenerateContentConfig(
-                system_instruction="You are a strict university examiner creating moderate-to-difficult analytical multiple-choice questions.",
+                system_instruction="You are an educational assessment generator creating clear, accurate multiple-choice questions from study materials.",
                 response_mime_type="application/json",
-                temperature=0.5,
+                temperature=0.65,
                 thinking_config=types.ThinkingConfig(thinking_budget=budget)
             )
         )
