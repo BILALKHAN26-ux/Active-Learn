@@ -572,6 +572,8 @@
             outcomes: new Array(data.questions.length).fill(null)
         };
 
+        document.getElementById("score-ring-fill").style.strokeDashoffset = 364.4;
+
         triggerCoreReaction("reset");
         uploadStage.classList.add("hidden");
         resultStage.classList.add("hidden");
@@ -627,10 +629,16 @@
                 const btn = document.createElement("button");
                 btn.type = "button";
                 btn.className = "opt-btn";
-                btn.innerHTML = `
-                    <span class="opt-letter">${letters[optIdx] || optIdx + 1}</span>
-                    <span>${optText}</span>
-                `;
+
+                const letterSpan = document.createElement("span");
+                letterSpan.className = "opt-letter";
+                letterSpan.textContent = letters[optIdx] || String(optIdx + 1);
+
+                const textSpan = document.createElement("span");
+                textSpan.textContent = optText;
+
+                btn.appendChild(letterSpan);
+                btn.appendChild(textSpan);
                 btn.addEventListener("click", () => handleAnswerSelection(optIdx));
                 optionsGrid.appendChild(btn);
             });
@@ -716,30 +724,57 @@
 
         history.forEach((item) => {
             const tier = item.percentage >= 80 ? "high" : item.percentage >= 50 ? "mid" : "low";
-            const thumbHtml = item.preview_image
-                ? `<img src="${item.preview_image}" alt="Material diagram" class="dash-thumb zoomable-img">`
-                : "";
 
             const resRow = document.createElement("div");
             resRow.className = "history-row";
-            resRow.innerHTML = `
-                <span class="history-doc">${item.doc_name}</span>
-                <span class="history-badge">Answered: ${item.answered}/${item.total} • Right: ${item.correct} (${item.percentage}%)</span>
-            `;
+
+            const resDoc = document.createElement("span");
+            resDoc.className = "history-doc";
+            resDoc.textContent = item.doc_name;
+
+            const resBadge = document.createElement("span");
+            resBadge.className = "history-badge";
+            resBadge.textContent = `Answered: ${item.answered}/${item.total} • Right: ${item.correct} (${item.percentage}%)`;
+
+            resRow.appendChild(resDoc);
+            resRow.appendChild(resBadge);
             resultList.appendChild(resRow);
 
             const dashRow = document.createElement("div");
             dashRow.className = "dash-history-row";
-            dashRow.innerHTML = `
-                <div class="dash-left-wrap">
-                    ${thumbHtml}
-                    <div class="dash-doc-info">
-                        <span class="dash-doc-name">${item.doc_name}</span>
-                        <span class="dash-doc-stats">Answered: <strong>${item.answered}/${item.total}</strong> • Right: <strong>${item.correct}</strong></span>
-                    </div>
-                </div>
-                <span class="dash-percent-badge ${tier}">${item.percentage}%</span>
-            `;
+
+            const leftWrap = document.createElement("div");
+            leftWrap.className = "dash-left-wrap";
+
+            if (item.preview_image) {
+                const thumb = document.createElement("img");
+                thumb.src = item.preview_image;
+                thumb.alt = "Material diagram";
+                thumb.className = "dash-thumb zoomable-img";
+                leftWrap.appendChild(thumb);
+            }
+
+            const infoDiv = document.createElement("div");
+            infoDiv.className = "dash-doc-info";
+
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "dash-doc-name";
+            nameSpan.textContent = item.doc_name;
+
+            const statsSpan = document.createElement("span");
+            statsSpan.className = "dash-doc-stats";
+            statsSpan.innerHTML = `Answered: <strong>${item.answered}/${item.total}</strong> • Right: <strong>${item.correct}</strong>`;
+
+            infoDiv.appendChild(nameSpan);
+            infoDiv.appendChild(statsSpan);
+            leftWrap.appendChild(infoDiv);
+
+            const pctBadge = document.createElement("span");
+            pctBadge.className = `dash-percent-badge ${tier}`;
+            pctBadge.textContent = `${item.percentage}%`;
+
+            dashRow.appendChild(leftWrap);
+            dashRow.appendChild(pctBadge);
             dashList.appendChild(dashRow);
         });
     }

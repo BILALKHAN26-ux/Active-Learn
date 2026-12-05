@@ -11,6 +11,11 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+
 load_dotenv()
 
 app = Flask(__name__)
@@ -135,6 +140,34 @@ def detect_image_mime(data):
         return "image/png"
     return None
 
+def prepare_image_asset(raw_bytes):
+    mime = detect_image_mime(raw_bytes)
+    if not mime:
+        return None, None
+
+    if Image is not None:
+        try:
+            with Image.open(io.BytesIO(raw_bytes)) as img:
+                if img.width < 120 or img.height < 120:
+                    return None, None
+                if img.mode in ("RGBA", "LA", "P"):
+                    bg = Image.new("RGB", img.size, (255, 255, 255))
+                    rgba = img.convert("RGBA")
+                    bg.paste(rgba, mask=rgba.split()[-1])
+                    img = bg
+                elif img.mode != "RGB":
+                    img = img.convert("RGB")
+                img.thumbnail((900, 900))
+                out = io.BytesIO()
+                img.save(out, format="JPEG", quality=80, optimize=True)
+                return out.getvalue(), "image/jpeg"
+        except Exception:
+            pass
+
+    if len(raw_bytes) > 650000:
+        return None, None
+    return raw_bytes, mime
+
 def extract_images_from_pdf(file_bytes, page_indices, max_images=3):
     reader = PdfReader(io.BytesIO(file_bytes))
     extracted = []
@@ -144,25 +177,28 @@ def extract_images_from_pdf(file_bytes, page_indices, max_images=3):
         if len(extracted) >= max_images:
             break
         page = reader.pages[idx]
-        for img in getattr(page, "images", []):
-            if len(extracted) >= max_images:
-                break
-            data = getattr(img, "data", b"")
-            size = len(data)
-            if size < 8000 or size > 850000 or size in seen_sizes:
-                continue
-            mime = detect_image_mime(data)
-            if not mime:
-                continue
-            seen_sizes.add(size)
-            b64 = base64.b64encode(data).decode("ascii")
-            extracted.append({
-                "id": f"img_{len(extracted)}",
-                "page": idx + 1,
-                "mime": mime,
-                "bytes": data,
-                "data_uri": f"data:{mime};base64,{b64}"
-            })
+        try:
+            for img in getattr(page, "images", []):
+                if len(extracted) >= max_images:
+                    break
+                raw_data = getattr(img, "data", b"")
+                raw_size = len(raw_data)
+                if raw_size < 6000 or raw_size in seen_sizes:
+                    continue
+                clean_bytes, clean_mime = prepare_image_asset(raw_data)
+                if not clean_bytes:
+                    continue
+                seen_sizes.add(raw_size)
+                b64 = base64.b64encode(clean_bytes).decode("ascii")
+                extracted.append({
+                    "id": f"img_{len(extracted)}",
+                    "page": idx + 1,
+                    "mime": clean_mime,
+                    "bytes": clean_bytes,
+                    "data_uri": f"data:{clean_mime};base64,{b64}"
+                })
+        except Exception:
+            continue
 
     return extracted
 
@@ -245,9 +281,13 @@ def retrieve_context_via_vectors(chunks, doc_tag):
 
 def shuffle_quiz_options(questions):
     for q in questions:
-        correct_text = q["options"][q["correct_index"]]
-        random.shuffle(q["options"])
-        q["correct_index"] = q["options"].index(correct_text)
+        options = q.get("options", [])
+        if not options:
+            continue
+        safe_idx = max(0, min(int(q.get("correct_index", 0)), len(options) - 1))
+        correct_text = options[safe_idx]
+        random.shuffle(options)
+        q["correct_index"] = options.index(correct_text)
     return questions
 
 @app.route("/", methods=["GET"])
@@ -289,15 +329,15 @@ Return valid JSON matching this exact schema:
         gemini_contents = []
 
         if filename.endswith((".png", ".jpg", ".jpeg")):
-            mime = detect_image_mime(file_bytes)
-            if not mime:
-                return jsonify({"error": "Unsupported or corrupted image file."}), 400
-            b64 = base64.b64encode(file_bytes).decode("ascii")
+            clean_bytes, mime = prepare_image_asset(file_bytes)
+            if not clean_bytes:
+                return jsonify({"error": "Unsupported, too small, or corrupted image file."}), 400
+            b64 = base64.b64encode(clean_bytes).decode("ascii")
             extracted_images.append({
                 "id": "img_0",
                 "page": 1,
                 "mime": mime,
-                "bytes": file_bytes,
+                "bytes": clean_bytes,
                 "data_uri": f"data:{mime};base64,{b64}"
             })
             gemini_contents.append(f"""
@@ -306,7 +346,7 @@ Set "image_id" to "img_0" for every question.
 
 {schema_instructions}
 """)
-            gemini_contents.append(types.Part.from_bytes(data=file_bytes, mime_type=mime))
+            gemini_contents.append(types.Part.from_bytes(data=clean_bytes, mime_type=mime))
 
         else:
             chunks, sampled_indices = extract_and_chunk(file_bytes, filename)
@@ -371,7 +411,7 @@ Read the scanned pages, text, and diagrams in this PDF and generate 10 distinct,
             )
         )
 
-        pool = json.loads(response.text)
+        pool = json.loads(response.text.strip())
         image_map = {img["id"]: img["data_uri"] for img in extracted_images}
 
         for q in pool:
