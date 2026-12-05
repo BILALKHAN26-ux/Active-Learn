@@ -26,6 +26,7 @@ client = genai.Client(
 
 DB_PATH = "edusphere.db"
 
+
 def init_db():
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("""
@@ -72,7 +73,9 @@ def init_db():
         except sqlite3.OperationalError:
             pass
 
+
 init_db()
+
 
 def save_quiz_to_db(doc_name, quiz_data, preview_image=None):
     with sqlite3.connect(DB_PATH) as conn:
@@ -81,6 +84,7 @@ def save_quiz_to_db(doc_name, quiz_data, preview_image=None):
             (doc_name, json.dumps(quiz_data), preview_image)
         )
         return cursor.lastrowid
+
 
 def get_quiz_from_db(quiz_id):
     with sqlite3.connect(DB_PATH) as conn:
@@ -92,6 +96,7 @@ def get_quiz_from_db(quiz_id):
         return None, [], None
     return row[0], json.loads(row[1]), row[2]
 
+
 def get_recent_quizzes(limit=6):
     with sqlite3.connect(DB_PATH) as conn:
         rows = conn.execute(
@@ -102,6 +107,7 @@ def get_recent_quizzes(limit=6):
         {"id": r[0], "doc_name": r[1], "preview_image": r[2], "created_at": r[3]}
         for r in rows
     ]
+
 
 def get_attempt_history(limit=10):
     with sqlite3.connect(DB_PATH) as conn:
@@ -133,12 +139,14 @@ def get_attempt_history(limit=10):
         for r in rows
     ]
 
+
 def detect_image_mime(data):
     if data.startswith(b"\xff\xd8\xff"):
         return "image/jpeg"
     if data.startswith(b"\x89PNG\r\n\x1a\n"):
         return "image/png"
     return None
+
 
 def prepare_image_asset(raw_bytes):
     mime = detect_image_mime(raw_bytes)
@@ -167,6 +175,7 @@ def prepare_image_asset(raw_bytes):
     if len(raw_bytes) > 650000:
         return None, None
     return raw_bytes, mime
+
 
 def extract_images_from_pdf(file_bytes, page_indices, max_images=3):
     reader = PdfReader(io.BytesIO(file_bytes))
@@ -202,6 +211,7 @@ def extract_images_from_pdf(file_bytes, page_indices, max_images=3):
 
     return extracted
 
+
 def extract_and_chunk(file_bytes, filename, chunk_size=1200, overlap=150):
     raw_text = ""
     sampled_indices = []
@@ -230,6 +240,7 @@ def extract_and_chunk(file_bytes, filename, chunk_size=1200, overlap=150):
 
     return chunks[:20], sampled_indices
 
+
 def sample_scanned_pdf(file_bytes, max_pages=6):
     reader = PdfReader(io.BytesIO(file_bytes))
     total_pages = len(reader.pages)
@@ -245,6 +256,7 @@ def sample_scanned_pdf(file_bytes, max_pages=6):
     writer.write(output_stream)
     return output_stream.getvalue(), page_indices
 
+
 def cosine_similarity(vec_a, vec_b):
     dot = sum(a * b for a, b in zip(vec_a, vec_b))
     norm_a = math.sqrt(sum(a * a for a in vec_a))
@@ -252,6 +264,7 @@ def cosine_similarity(vec_a, vec_b):
     if norm_a == 0 or norm_b == 0:
         return 0.0
     return dot / (norm_a * norm_b)
+
 
 def retrieve_context_via_vectors(chunks, doc_tag):
     emb_result = client.models.embed_content(
@@ -279,6 +292,7 @@ def retrieve_context_via_vectors(chunks, doc_tag):
     top_chunks = [chunk for _, chunk in scored[:min(len(scored), 5)]]
     return "\n\n".join(top_chunks)
 
+
 def shuffle_quiz_options(questions):
     for q in questions:
         options = q.get("options", [])
@@ -290,6 +304,7 @@ def shuffle_quiz_options(questions):
         q["correct_index"] = options.index(correct_text)
     return questions
 
+
 @app.route("/", methods=["GET"])
 def index():
     return render_template(
@@ -297,6 +312,7 @@ def index():
         saved_quizzes=get_recent_quizzes(),
         attempt_history=get_attempt_history()
     )
+
 
 @app.route("/generate", methods=["POST"])
 def generate():
@@ -334,6 +350,7 @@ Return valid JSON matching this exact schema:
     try:
         extracted_images = []
         gemini_contents = []
+        chunks = []
 
         if filename.endswith((".png", ".jpg", ".jpeg")):
             clean_bytes, mime = prepare_image_asset(file_bytes)
@@ -366,14 +383,17 @@ Set "image_id" to "img_0" for every question.
                 image_guidance = f"""
 IMPORTANT VISUAL INSTRUCTION:
 The study material contains extracted figures/diagrams labeled with Image IDs (such as img_0, img_1).
-Frame 5 to 7 of the 10 questions directly around those images and set "image_id" to that exact Image ID.
+Frame 3 to 4 of the 10 questions directly around those images and set "image_id" to that exact Image ID.
 For questions answered purely from text, set "image_id" to null.
 {difficulty_rules}
 """
 
             if chunks:
-                doc_tag = f"{file.filename}_{random.randint(10000, 99999)}"
-                context_text = retrieve_context_via_vectors(chunks, doc_tag)
+                if len(chunks) <= 5:
+                    context_text = "\n\n".join(chunks)
+                else:
+                    doc_tag = f"{file.filename}_{random.randint(10000, 99999)}"
+                    context_text = retrieve_context_via_vectors(chunks, doc_tag)
                 prompt = f"""
 Generate 10 distinct, non-repeating multiple-choice questions strictly based on the following study notes and attached images.
 {image_guidance}
@@ -410,14 +430,18 @@ Read the scanned pages, text, and diagrams in this PDF and generate 10 distinct,
                 gemini_contents.append(f"\n[Image ID: {img['id']} | Page {img['page']}]")
                 gemini_contents.append(types.Part.from_bytes(data=img["bytes"], mime_type=img["mime"]))
 
+        has_visuals = bool(extracted_images) or (not chunks and filename.endswith(".pdf"))
+        selected_model = "gemini-3.8-flash" if has_visuals else "gemini-3.5-flash-lite"
+        budget = 512 if has_visuals else 0
+
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model=selected_model,
             contents=gemini_contents,
             config=types.GenerateContentConfig(
                 system_instruction="You are a strict university examiner creating moderate-to-difficult analytical multiple-choice questions.",
                 response_mime_type="application/json",
                 temperature=0.5,
-                thinking_config=types.ThinkingConfig(thinking_budget=2048)
+                thinking_config=types.ThinkingConfig(thinking_budget=budget)
             )
         )
 
@@ -454,6 +478,7 @@ Read the scanned pages, text, and diagrams in this PDF and generate 10 distinct,
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+
 @app.route("/quiz/<int:quiz_id>", methods=["GET"])
 def load_saved_quiz(quiz_id):
     doc_name, questions, preview_image = get_quiz_from_db(quiz_id)
@@ -466,6 +491,7 @@ def load_saved_quiz(quiz_id):
         "preview_image": preview_image,
         "questions": questions
     })
+
 
 @app.route("/save_attempt", methods=["POST"])
 def save_attempt():
@@ -487,6 +513,7 @@ def save_attempt():
         )
 
     return jsonify({"history": get_attempt_history(10)})
+
 
 if __name__ == "__main__":
     app.run(debug=True, port=5000)
