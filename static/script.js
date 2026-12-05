@@ -1,7 +1,4 @@
 (() => {
-    // =========================================================================
-    // 1. THREE.JS 3D NEURAL CONSTELLATION & DATA-WAVE MOTION GRAPHIC ENGINE
-    // =========================================================================
     const canvas = document.getElementById("bg-3d-canvas");
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x050811, 0.028);
@@ -13,7 +10,6 @@
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-    // Generate soft circular glow sprite texture so particles render as luminous orbs
     function createGlowTexture() {
         const spriteCanvas = document.createElement("canvas");
         spriteCanvas.width = 64;
@@ -30,9 +26,6 @@
     }
     const glowTexture = createGlowTexture();
 
-    // -------------------------------------------------------------------------
-    // LAYER A: Undulating 3D Perspective Data-Wave Floor
-    // -------------------------------------------------------------------------
     const waveWidth = 64;
     const waveDepth = 42;
     const waveSegX = 48;
@@ -51,9 +44,6 @@
     scene.add(waveMesh);
     const waveBasePositions = Float32Array.from(waveGeo.attributes.position.array);
 
-    // -------------------------------------------------------------------------
-    // LAYER B: Peripheral 3D Gyroscopic Astrolabe Rings (Framing the Stage)
-    // -------------------------------------------------------------------------
     const astrolabeGroup = new THREE.Group();
     scene.add(astrolabeGroup);
 
@@ -71,16 +61,12 @@
     outerRing2.rotation.y = Math.PI / 3.2;
     astrolabeGroup.add(outerRing2);
 
-    // Orbiting satellite beacons on the astrolabe rings
     const beaconGeo = new THREE.SphereGeometry(0.11, 12, 12);
     const beacon1 = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0x00f5d4 }));
     const beacon2 = new THREE.Mesh(beaconGeo, new THREE.MeshBasicMaterial({ color: 0xf72585 }));
     outerRing1.add(beacon1);
     outerRing2.add(beacon2);
 
-    // -------------------------------------------------------------------------
-    // LAYER C: Interactive 3D Neural Synapse Constellation
-    // -------------------------------------------------------------------------
     const NODE_COUNT = 95;
     const MAX_LINK_DIST = 4.3;
     const MAX_SEGMENTS = 550;
@@ -90,14 +76,13 @@
     const nodeBaseColors = new Float32Array(NODE_COUNT * 3);
 
     const palette = [
-        new THREE.Color(0x00f5d4), // Cyan-mint
-        new THREE.Color(0x38bdf8), // Sky blue
-        new THREE.Color(0x818cf8), // Indigo
-        new THREE.Color(0xf72585)  // Magenta
+        new THREE.Color(0x00f5d4),
+        new THREE.Color(0x38bdf8),
+        new THREE.Color(0x818cf8),
+        new THREE.Color(0xf72585)
     ];
 
     for (let i = 0; i < NODE_COUNT; i++) {
-        // Distribute nodes across a wide 3D volume so they frame the center card
         const angle = Math.random() * Math.PI * 2;
         const radius = 3.2 + Math.random() * 11.5;
         const x = Math.cos(angle) * radius * 1.35;
@@ -136,7 +121,6 @@
     const nodePoints = new THREE.Points(nodesGeo, nodesMat);
     scene.add(nodePoints);
 
-    // Pre-allocated dynamic line buffers for neural synapses
     const linePositions = new Float32Array(MAX_SEGMENTS * 6);
     const lineColors = new Float32Array(MAX_SEGMENTS * 6);
     const linesGeo = new THREE.BufferGeometry();
@@ -153,9 +137,6 @@
     const synapseLines = new THREE.LineSegments(linesGeo, linesMat);
     scene.add(synapseLines);
 
-    // -------------------------------------------------------------------------
-    // LAYER D: 3D Shockwave Rings & Particle Burst System
-    // -------------------------------------------------------------------------
     const shockwaves = [];
     const bursts = [];
 
@@ -206,9 +187,6 @@
         bursts.push({ points, vel: bVel, life: 1.0 });
     }
 
-    // -------------------------------------------------------------------------
-    // Interactive Mouse & Reaction Controllers
-    // -------------------------------------------------------------------------
     let normMouseX = 0;
     let normMouseY = 0;
     const worldMouse = new THREE.Vector3(999, 999, 0);
@@ -220,7 +198,6 @@
         normMouseX = (e.clientX / window.innerWidth) * 2 - 1;
         normMouseY = -(e.clientY / window.innerHeight) * 2 + 1;
 
-        // Project cursor onto z = 0 plane in 3D world space
         const vec = new THREE.Vector3(normMouseX, normMouseY, 0.5);
         vec.unproject(camera);
         const dir = vec.sub(camera.position).normalize();
@@ -270,7 +247,6 @@
         const t = clock.getElapsedTime();
         energySurge *= 0.96;
 
-        // 1. Animate 3D Data-Wave Terrain
         const wAttr = waveGeo.attributes.position;
         const wArr = wAttr.array;
         const waveSpeed = t * (isHyperDrive ? 4.2 : 1.35 + energySurge * 2.5);
@@ -284,7 +260,6 @@
         }
         wAttr.needsUpdate = true;
 
-        // 2. Rotate Peripheral Astrolabe Rings & Orbiting Beacons
         const ringSpeed = isHyperDrive ? 0.035 : 0.004 + energySurge * 0.02;
         outerRing1.rotation.z += ringSpeed;
         outerRing2.rotation.z -= ringSpeed * 1.3;
@@ -293,7 +268,6 @@
         beacon1.position.set(Math.cos(t * 1.4) * 6.9, Math.sin(t * 1.4) * 6.9, 0);
         beacon2.position.set(Math.cos(-t * 1.1) * 8.1, Math.sin(-t * 1.1) * 8.1, 0);
 
-        // 3. Update Neural Constellation Nodes + Cursor Gravity
         const posArr = nodesGeo.attributes.position.array;
         const speedMult = isHyperDrive ? 7.5 : 1 + energySurge * 3.0;
 
@@ -302,7 +276,6 @@
             const vel = nodeVelocities[i];
 
             if (isHyperDrive) {
-                // Hyperspace forward warp effect while generating quiz
                 posArr[idx + 2] += 0.35;
                 if (posArr[idx + 2] > 12) posArr[idx + 2] = -16;
             } else {
@@ -310,12 +283,10 @@
                 posArr[idx + 1] += vel.vy * speedMult;
                 posArr[idx + 2] += vel.vz * speedMult;
 
-                // Soft boundary wrap
                 if (posArr[idx] > 16 || posArr[idx] < -16) vel.vx *= -1;
                 if (posArr[idx + 1] > 10.5 || posArr[idx + 1] < -10.5) vel.vy *= -1;
                 if (posArr[idx + 2] > 8 || posArr[idx + 2] < -14) vel.vz *= -1;
 
-                // Cursor magnetic swirl interaction
                 const dx = worldMouse.x - posArr[idx];
                 const dy = worldMouse.y - posArr[idx + 1];
                 const distSq = dx * dx + dy * dy;
@@ -328,7 +299,6 @@
         }
         nodesGeo.attributes.position.needsUpdate = true;
 
-        // 4. Rebuild Dynamic Synaptic Connections Between Nearby Nodes
         let vertexPtr = 0;
         let segmentCount = 0;
         const linkThreshold = isHyperDrive ? 5.2 : MAX_LINK_DIST + energySurge * 1.1;
@@ -377,7 +347,6 @@
         linesGeo.attributes.position.needsUpdate = true;
         linesGeo.attributes.color.needsUpdate = true;
 
-        // 5. Update Expanding 3D Shockwaves
         for (let i = shockwaves.length - 1; i >= 0; i--) {
             const sw = shockwaves[i];
             sw.scale += 0.18;
@@ -392,7 +361,6 @@
             }
         }
 
-        // 6. Update 3D Particle Bursts
         for (let i = bursts.length - 1; i >= 0; i--) {
             const b = bursts[i];
             b.life -= 0.025;
@@ -413,7 +381,6 @@
             }
         }
 
-        // 7. Smooth Parallax Camera & Recoil Shake
         camera.position.x += (normMouseX * 2.4 - camera.position.x) * 0.045;
         camera.position.y += (0.6 + normMouseY * 1.6 - camera.position.y) * 0.045;
 
@@ -428,9 +395,6 @@
     }
     animate3D();
 
-    // =========================================================================
-    // 2. 3D GYROSCOPIC CARD TILT & SPECULAR GLARE
-    // =========================================================================
     document.querySelectorAll(".tilt-card").forEach((card) => {
         card.addEventListener("mousemove", (e) => {
             const rect = card.getBoundingClientRect();
@@ -452,9 +416,6 @@
         });
     });
 
-    // =========================================================================
-    // 3. INTERACTIVE QUIZ STATE & UI LOGIC
-    // =========================================================================
     const uploadStage = document.getElementById("upload-stage");
     const quizStage = document.getElementById("quiz-stage");
     const resultStage = document.getElementById("result-stage");
@@ -735,6 +696,36 @@
         requestAnimationFrame(() => {
             ringFill.style.strokeDashoffset = offset;
         });
+
+        const list = document.getElementById("history-list");
+        list.innerHTML = '<div class="history-row"><span class="history-doc">Saving score...</span></div>';
+
+        fetch("/save_attempt", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                doc_name: quizState.docName,
+                score: quizState.score,
+                total: total,
+                percentage: percentage
+            })
+        })
+            .then((res) => res.json())
+            .then((data) => {
+                list.innerHTML = "";
+                (data.history || []).forEach((item) => {
+                    const row = document.createElement("div");
+                    row.className = "history-row";
+                    row.innerHTML = `
+                        <span class="history-doc">${item.doc_name}</span>
+                        <span class="history-badge">${item.score}/${item.total} (${item.percentage}%)</span>
+                    `;
+                    list.appendChild(row);
+                });
+            })
+            .catch(() => {
+                list.innerHTML = "";
+            });
     }
 
     document.getElementById("retake-btn").addEventListener("click", async () => {

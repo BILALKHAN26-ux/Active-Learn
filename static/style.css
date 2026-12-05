@@ -26,7 +26,6 @@ body {
     display: none !important;
 }
 
-/* Top HUD */
 .hud-bar {
     position: sticky;
     top: 0;
@@ -84,7 +83,6 @@ body {
     color: #fde68a;
 }
 
-/* Main Stage */
 .stage-wrapper {
     position: relative;
     z-index: 10;
@@ -121,7 +119,6 @@ body {
     font-size: 1rem;
 }
 
-/* 3D Tilt Glass Cards */
 .deck-perspective {
     perspective: 1400px;
 }
@@ -157,7 +154,6 @@ body {
     opacity: 1;
 }
 
-/* 3D Flip / Fly Animations */
 .card-flip-out {
     animation: flipOut3D 0.32s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
@@ -176,7 +172,6 @@ body {
     100% { opacity: 1; transform: perspective(1400px) rotateY(0deg) translateZ(0); }
 }
 
-/* Drop Zone */
 .drop-zone {
     display: flex;
     flex-direction: column;
@@ -220,7 +215,6 @@ body {
     color: #64748b;
 }
 
-/* 3D Buttons */
 .btn-3d {
     width: 100%;
     padding: 15px 20px;
@@ -261,7 +255,6 @@ body {
     box-shadow: 0 8px 24px rgba(0, 245, 212, 0.35);
 }
 
-/* 3D Orbital Loader */
 .loader-3d {
     display: flex;
     flex-direction: column;
@@ -326,7 +319,6 @@ body {
     font-size: 0.92rem;
 }
 
-/* Saved Decks */
 .section-heading {
     font-size: 1.1rem;
     margin-bottom: 1rem;
@@ -372,7 +364,6 @@ body {
     font-size: 0.82rem;
 }
 
-/* Progress Nodes */
 .progress-nodes {
     display: flex;
     justify-content: center;
@@ -404,7 +395,6 @@ body {
     box-shadow: 0 0 10px rgba(239, 68, 68, 0.6);
 }
 
-/* Question Card */
 .q-meta {
     display: flex;
     justify-content: space-between;
@@ -521,7 +511,6 @@ body {
     75% { transform: translateX(7px); }
 }
 
-/* Instant Feedback Drawer */
 .feedback-drawer {
     margin-top: 1.5rem;
     padding: 1.25rem;
@@ -571,7 +560,6 @@ body {
     font-style: italic;
 }
 
-/* Final Result Ring */
 .result-card {
     text-align: center;
     padding: 2.5rem 2rem;
@@ -638,7 +626,7 @@ body {
     border-radius: 14px;
     background: rgba(15, 23, 42, 0.8);
     border: 1px solid rgba(56, 189, 248, 0.2);
-    margin-bottom: 1.75rem;
+    margin-bottom: 1.5rem;
 }
 
 .motivation-panel h3 {
@@ -650,6 +638,56 @@ body {
 .motivation-panel p {
     color: #94a3b8;
     font-size: 0.95rem;
+}
+
+.history-box {
+    margin-bottom: 1.75rem;
+    text-align: left;
+    background: rgba(8, 13, 25, 0.75);
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    border-radius: 14px;
+    padding: 1.1rem 1.25rem;
+}
+
+.history-title {
+    font-size: 0.95rem;
+    color: #38bdf8;
+    margin-bottom: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 210px;
+    overflow-y: auto;
+}
+
+.history-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.85);
+    border: 1px solid rgba(71, 85, 105, 0.3);
+    font-size: 0.88rem;
+}
+
+.history-doc {
+    color: #e2e8f0;
+    font-weight: 600;
+    max-width: 55%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.history-badge {
+    font-weight: 800;
+    color: #00f5d4;
 }
 
 .result-actions {

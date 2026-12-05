@@ -38,7 +38,63 @@ def init_db():
                 embedding_json TEXT NOT NULL
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS quiz_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                doc_name TEXT NOT NULL,
+                score INTEGER NOT NULL,
+                total INTEGER NOT NULL,
+                percentage INTEGER NOT NULL,
+                attempted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
 
+@app.route("/save_attempt", methods=["POST"])
+def save_attempt():
+    data = request.get_json()
+    doc_name = data.get("doc_name", "Untitled Notes")
+    score = int(data.get("score", 0))
+    total = int(data.get("total", 5))
+    percentage = int(data.get("percentage", 0))
+
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute(
+            "INSERT INTO quiz_attempts (doc_name, score, total, percentage) VALUES (?, ?, ?, ?)",
+            (doc_name, score, total, percentage)
+        )
+        rows = conn.execute(
+            "SELECT doc_name, score, total, percentage, attempted_at FROM quiz_attempts ORDER BY id DESC LIMIT 8"
+        ).fetchall()
+
+    history = [
+        {
+            "doc_name": r[0],
+            "score": r[1],
+            "total": r[2],
+            "percentage": r[3],
+            "attempted_at": r[4]
+        }
+        for r in rows
+    ]
+    return jsonify({"history": history})
+
+@app.route("/history", methods=["GET"])
+def get_history():
+    with sqlite3.connect(DB_PATH) as conn:
+        rows = conn.execute(
+            "SELECT doc_name, score, total, percentage, attempted_at FROM quiz_attempts ORDER BY id DESC LIMIT 8"
+        ).fetchall()
+    history = [
+        {
+            "doc_name": r[0],
+            "score": r[1],
+            "total": r[2],
+            "percentage": r[3],
+            "attempted_at": r[4]
+        }
+        for r in rows
+    ]
+    return jsonify({"history": history})
 init_db()
 
 def save_quiz_to_db(doc_name, quiz_data):
