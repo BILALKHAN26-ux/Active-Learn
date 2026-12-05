@@ -1,3 +1,4 @@
+import gc
 import io
 import os
 import json
@@ -165,24 +166,24 @@ def prepare_image_asset(raw_bytes):
                     img = bg
                 elif img.mode != "RGB":
                     img = img.convert("RGB")
-                img.thumbnail((900, 900))
+                img.thumbnail((640, 640))
                 out = io.BytesIO()
-                img.save(out, format="JPEG", quality=80, optimize=True)
+                img.save(out, format="JPEG", quality=72, optimize=True)
                 return out.getvalue(), "image/jpeg"
         except Exception:
             pass
 
-    if len(raw_bytes) > 650000:
+    if len(raw_bytes) > 450000:
         return None, None
     return raw_bytes, mime
 
 
-def extract_images_from_pdf(file_bytes, page_indices, max_images=3):
+def extract_images_from_pdf(file_bytes, page_indices, max_images=2):
     reader = PdfReader(io.BytesIO(file_bytes))
     extracted = []
     seen_sizes = set()
 
-    for idx in page_indices:
+    for idx in page_indices[:4]:
         if len(extracted) >= max_images:
             break
         page = reader.pages[idx]
@@ -209,6 +210,8 @@ def extract_images_from_pdf(file_bytes, page_indices, max_images=3):
         except Exception:
             continue
 
+    del reader
+    gc.collect()
     return extracted
 
 
@@ -219,11 +222,13 @@ def extract_and_chunk(file_bytes, filename, chunk_size=1200, overlap=150):
     if filename.endswith(".pdf"):
         reader = PdfReader(io.BytesIO(file_bytes))
         total_pages = len(reader.pages)
-        sampled_indices = sorted(random.sample(range(total_pages), min(total_pages, 15)))
+        sampled_indices = sorted(random.sample(range(total_pages), min(total_pages, 8)))
         for idx in sampled_indices:
             page_text = reader.pages[idx].extract_text()
             if page_text:
                 raw_text += page_text + "\n"
+        del reader
+        gc.collect()
     elif filename.endswith(".txt"):
         raw_text = file_bytes.decode("utf-8", errors="ignore")
 
@@ -238,10 +243,10 @@ def extract_and_chunk(file_bytes, filename, chunk_size=1200, overlap=150):
         if len(piece) > 30:
             chunks.append(piece)
 
-    return chunks[:20], sampled_indices
+    return chunks[:15], sampled_indices
 
 
-def sample_scanned_pdf(file_bytes, max_pages=6):
+def sample_scanned_pdf(file_bytes, max_pages=4):
     reader = PdfReader(io.BytesIO(file_bytes))
     total_pages = len(reader.pages)
     if total_pages == 0:
@@ -254,6 +259,8 @@ def sample_scanned_pdf(file_bytes, max_pages=6):
 
     output_stream = io.BytesIO()
     writer.write(output_stream)
+    del reader
+    gc.collect()
     return output_stream.getvalue(), page_indices
 
 
@@ -376,7 +383,7 @@ Set "image_id" to "img_0" for every question.
             chunks, sampled_indices = extract_and_chunk(file_bytes, filename)
 
             if filename.endswith(".pdf"):
-                extracted_images = extract_images_from_pdf(file_bytes, sampled_indices, max_images=3)
+                extracted_images = extract_images_from_pdf(file_bytes, sampled_indices, max_images=2)
 
             image_guidance = difficulty_rules
             if extracted_images:
@@ -406,11 +413,11 @@ Study Notes:
                 gemini_contents.append(prompt)
 
             elif filename.endswith(".pdf"):
-                sampled_pdf, scan_indices = sample_scanned_pdf(file_bytes, max_pages=6)
+                sampled_pdf, scan_indices = sample_scanned_pdf(file_bytes, max_pages=4)
                 if not sampled_pdf:
                     return jsonify({"error": "This PDF contains no readable pages."}), 400
                 if not extracted_images:
-                    extracted_images = extract_images_from_pdf(file_bytes, scan_indices, max_images=3)
+                    extracted_images = extract_images_from_pdf(file_bytes, scan_indices, max_images=2)
                 pdf_part = types.Part.from_bytes(
                     data=sampled_pdf,
                     mime_type="application/pdf"
@@ -431,11 +438,10 @@ Read the scanned pages, text, and diagrams in this PDF and generate 10 distinct,
                 gemini_contents.append(types.Part.from_bytes(data=img["bytes"], mime_type=img["mime"]))
 
         has_visuals = bool(extracted_images) or (not chunks and filename.endswith(".pdf"))
-        selected_model = "gemini-3.8-flash" if has_visuals else "gemini-3.5-flash-lite"
-        budget = 512 if has_visuals else 0
+        budget = 256 if has_visuals else 0
 
         response = client.models.generate_content(
-            model=selected_model,
+            model="gemini-2.5-flash",
             contents=gemini_contents,
             config=types.GenerateContentConfig(
                 system_instruction="You are a strict university examiner creating moderate-to-difficult analytical multiple-choice questions.",
@@ -469,6 +475,7 @@ Read the scanned pages, text, and diagrams in this PDF and generate 10 distinct,
         preview_image = extracted_images[0]["data_uri"] if extracted_images else None
         quiz_id = save_quiz_to_db(file.filename, selected, preview_image)
 
+        gc.collect()
         return jsonify({
             "quiz_id": quiz_id,
             "doc_name": file.filename,
@@ -476,6 +483,7 @@ Read the scanned pages, text, and diagrams in this PDF and generate 10 distinct,
             "questions": selected
         })
     except Exception as e:
+        gc.collect()
         return jsonify({"error": str(e)}), 500
 
 
