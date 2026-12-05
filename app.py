@@ -57,6 +57,10 @@ def init_db():
             conn.execute("ALTER TABLE quiz_attempts ADD COLUMN correct INTEGER DEFAULT 0")
         except sqlite3.OperationalError:
             pass
+        try:
+            conn.execute("UPDATE quiz_attempts SET correct = score WHERE correct = 0 AND score IS NOT NULL")
+        except sqlite3.OperationalError:
+            pass
 
 init_db()
 
@@ -92,7 +96,7 @@ def get_attempt_history(limit=10):
             """
             SELECT doc_name,
                    COALESCE(answered, total),
-                   COALESCE(correct, score, 0),
+                   COALESCE(correct, 0),
                    total,
                    percentage,
                    attempted_at
